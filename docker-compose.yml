@@ -1,0 +1,30 @@
+services:
+  triage-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: otcfin-data-quality-triage
+    ports:
+      # Bind to localhost by default for MVP safety; override HOST_PORT if 8000 is busy
+      - "127.0.0.1:${HOST_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - APP_HOST=0.0.0.0
+      - APP_PORT=8000
+      - TEMPLATE_PATH=templates/reference/otcfin_reference_template.xlsx
+      - UPLOAD_DIR=uploads
+      - REPORTS_DIR=reports
+      - DATABASE_PATH=data/triage.db
+      - AI_ENABLED=${AI_ENABLED:-false}
+      - AI_PROVIDER=${AI_PROVIDER:-}
+      - AI_API_KEY=${AI_API_KEY:-}
+      - AI_MODEL=${AI_MODEL:-}
+      - AI_BASE_URL=${AI_BASE_URL:-}
+    volumes:
+      - ./uploads:/app/uploads
+      - ./reports:/app/reports
+      - ./data:/app/data
+      - ./templates/reference:/app/templates/reference
+    restart: unless-stopped

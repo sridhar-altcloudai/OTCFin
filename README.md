@@ -129,14 +129,14 @@ OpenPyXL reads workbooks with `read_only=True` and `data_only=True`. If a client
 
 ## Measured Streaming Performance
 
-Measured inside the Python 3.12 Docker image (`data-quality-triage-triage-app`) with `scripts/generate_test_workbooks.py`:
+Measured inside the Python 3.12 Docker image (`otcfin-triage-app`) using `python-calamine` streaming + Python validation rules on files from `scripts/generate_test_workbooks.py`:
 
 | Rows | `.xlsx` Size | Elapsed Time | Throughput | Peak Python RAM (`tracemalloc`) | Invalid Rows Found |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10,000 | 349.9 KB | 2.471 s | 4,046.5 rows/s | 2.46 MB | 20 |
-| 100,000 | 3.4 MB | 25.260 s | 3,958.8 rows/s | 17.70 MB | 200 |
+| 10,000 | 350 KB | 0.502 s | 19,940.9 rows/s | 1.08 MB | 20 |
+| 100,000 | 3.36 MB | 4.110 s | 24,330.2 rows/s | 10.47 MB | 200 |
 
-When unique values exceed `DUPLICATE_MEMORY_THRESHOLD` (default `100,000`), duplicate tracking spills seamlessly to a temporary disk-backed SQLite index (verified by `pytest`). A full 1,000,000-row stress test has not yet been executed; at ~4,000 rows/s via OpenPyXL `read_only=True`, expect roughly 4–4.5 minutes wall-clock time.
+When unique values exceed `DUPLICATE_MEMORY_THRESHOLD` (default `100,000`), duplicate tracking spills seamlessly to a temporary disk-backed SQLite index (verified by `pytest`). A full 1,000,000-row stress test has not yet been executed; at ~24,000 rows/s via `python-calamine`, expect roughly 40–45 seconds wall-clock time (plus SQLite duplicate spill overhead).
 
 ---
 

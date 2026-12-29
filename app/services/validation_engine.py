@@ -45,7 +45,7 @@ def run_validation_pipeline(
     ai_service: Optional[AIAnalyzerService] = None,
     track_memory: bool = False,
 ) -> ValidationReport:
-    """Validate an uploaded workbook in a single read_only OpenPyXL pass.
+    """Validate an uploaded workbook in a single read-only pass (via python-calamine).
 
     Does not modify the uploaded file. Never requires an LLM API key.
     """

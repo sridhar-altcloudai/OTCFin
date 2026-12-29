@@ -13,7 +13,7 @@
         <div class="brand-mark" aria-hidden="true">OT</div>
         <div>
           <h1>OTCFin — Data Quality Triage</h1>
-          <p class="subtitle">Deterministic Python Excel validation with optional AI discrepancy assistance</p>
+          <p class="subtitle">Deterministic Python Excel validation with optional AI email drafting</p>
         </div>
       </div>
       <div class="header-badges">
@@ -21,139 +21,225 @@
         <span id="ai-mode-badge" class="badge badge-neutral">AI: Checking…</span>
       </div>
     </div>
+
+    <!-- 3-Page Stepper Navigation -->
+    <nav class="step-nav" aria-label="Workflow pages">
+      <div class="container step-nav-inner">
+        <button type="button" class="step-tab active" data-page="upload" id="nav-upload">
+          <span class="step-num">1</span>
+          <span>Upload Workbook</span>
+        </button>
+        <span class="step-arrow" aria-hidden="true">→</span>
+        <button type="button" class="step-tab" data-page="validate" id="nav-validate" disabled>
+          <span class="step-num">2</span>
+          <span>Template &amp; Discrepancies</span>
+        </button>
+        <span class="step-arrow" aria-hidden="true">→</span>
+        <button type="button" class="step-tab" data-page="email-draft" id="nav-email-draft" disabled>
+          <span class="step-num">3</span>
+          <span>AI Review &amp; Email Draft</span>
+        </button>
+      </div>
+    </nav>
   </header>
 
   <main class="container main-stack">
-    <!-- Top Row: Reference Template Status + Upload Area -->
-    <div class="grid-two">
-      <section class="card" aria-labelledby="template-heading">
+    <!-- ==================== PAGE 1: UPLOAD ==================== -->
+    <div id="page-upload" class="page-view">
+      <div class="grid-two">
+        <section class="card" aria-labelledby="template-heading">
+          <div class="card-header">
+            <h2 id="template-heading">Configured Reference Template</h2>
+            <span id="template-status-badge" class="badge badge-success">Configured</span>
+          </div>
+          <div class="template-meta">
+            <div class="meta-row">
+              <span class="meta-label">Template Name</span>
+              <strong id="tpl-name">Loading…</strong>
+            </div>
+            <div class="meta-row">
+              <span class="meta-label">Version</span>
+              <span id="tpl-version">—</span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-label">Primary Worksheet</span>
+              <span id="tpl-worksheets">—</span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-label">Expected Columns</span>
+              <span id="tpl-col-count">—</span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-label">Active Validation Rules</span>
+              <span id="tpl-rule-count">—</span>
+            </div>
+          </div>
+          <div id="tpl-columns" class="chip-list" aria-label="Expected columns"></div>
+          <p class="hint">
+            Full template rules and validation discrepancies are shown on Page 2 after upload.
+          </p>
+        </section>
+
+        <section class="card" aria-labelledby="upload-heading">
+          <div class="card-header">
+            <h2 id="upload-heading">Upload Client Excel</h2>
+            <span class="badge badge-info">.xlsx only</span>
+          </div>
+
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop Excel file or click to browse">
+            <input id="file-input" type="file" accept=".xlsx" hidden />
+            <div class="dropzone-icon" aria-hidden="true">↑</div>
+            <p class="dropzone-title">Drag and drop your <strong>.xlsx</strong> workbook here</p>
+            <p class="dropzone-sub">or</p>
+            <button id="browse-btn" type="button" class="btn btn-secondary">Browse File</button>
+            <p id="selected-file" class="selected-file">No file selected</p>
+          </div>
+
+          <div class="upload-actions">
+            <button id="upload-btn" type="button" class="btn btn-primary" disabled>
+              Upload &amp; Validate
+            </button>
+            <button id="clear-btn" type="button" class="btn btn-ghost" hidden>
+              Clear
+            </button>
+          </div>
+
+          <div id="upload-progress-wrap" class="progress-wrap" hidden>
+            <div class="progress-label">
+              <span id="upload-progress-text">Uploading…</span>
+              <span id="upload-progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="upload-progress-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <p id="upload-error" class="alert alert-error" role="alert" hidden></p>
+        </section>
+      </div>
+
+      <!-- Processing Pipeline Status -->
+      <section id="pipeline-section" class="card" aria-labelledby="pipeline-heading" hidden>
         <div class="card-header">
-          <h2 id="template-heading">Reference Template Status</h2>
-          <span id="template-status-badge" class="badge badge-success">Configured</span>
-        </div>
-        <div class="template-meta">
-          <div class="meta-row">
-            <span class="meta-label">Template Name</span>
-            <strong id="tpl-name">Loading…</strong>
+          <div>
+            <h2 id="pipeline-heading">Processing Status</h2>
+            <p id="job-meta-line" class="subtitle-sm">Job ID: —</p>
           </div>
-          <div class="meta-row">
-            <span class="meta-label">Version</span>
-            <span id="tpl-version">—</span>
-          </div>
-          <div class="meta-row">
-            <span class="meta-label">Expected Worksheets</span>
-            <span id="tpl-worksheets">—</span>
-          </div>
-          <div class="meta-row">
-            <span class="meta-label">Expected Columns</span>
-            <span id="tpl-col-count">—</span>
-          </div>
-          <div class="meta-row">
-            <span class="meta-label">Active Validation Rules</span>
-            <span id="tpl-rule-count">—</span>
-          </div>
-        </div>
-        <div id="tpl-columns" class="chip-list" aria-label="Expected columns"></div>
-        <p class="hint">
-          Centrally configured source of truth. Reference templates are read-only during normal client uploads.
-        </p>
-      </section>
-
-      <section class="card" aria-labelledby="upload-heading">
-        <div class="card-header">
-          <h2 id="upload-heading">Upload Client Excel</h2>
-          <span class="badge badge-info">.xlsx only</span>
+          <span id="job-status-badge" class="badge badge-info">Queued</span>
         </div>
 
-        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop Excel file or click to browse">
-          <input id="file-input" type="file" accept=".xlsx" hidden />
-          <div class="dropzone-icon" aria-hidden="true">↑</div>
-          <p class="dropzone-title">Drag and drop your <strong>.xlsx</strong> workbook here</p>
-          <p class="dropzone-sub">or</p>
-          <button id="browse-btn" type="button" class="btn btn-secondary">Browse File</button>
-          <p id="selected-file" class="selected-file">No file selected</p>
-        </div>
+        <ol id="pipeline-steps" class="pipeline">
+          <li data-stage="file_uploaded" class="pipe-step">
+            <span class="pipe-dot"></span>
+            <span>File uploaded</span>
+          </li>
+          <li data-stage="processing_started" class="pipe-step">
+            <span class="pipe-dot"></span>
+            <span>Processing started</span>
+          </li>
+          <li data-stage="workbook_inspection" class="pipe-step">
+            <span class="pipe-dot"></span>
+            <span>Workbook inspection</span>
+          </li>
+          <li data-stage="python_validation" class="pipe-step">
+            <span class="pipe-dot"></span>
+            <span>Python validation</span>
+          </li>
+          <li data-stage="ai_analysis" class="pipe-step">
+            <span class="pipe-dot"></span>
+            <span id="ai-step-label">AI analysis</span>
+          </li>
+          <li data-stage="report_generated" class="pipe-step">
+            <span class="pipe-dot"></span>
+            <span>Report generated</span>
+          </li>
+        </ol>
 
-        <div class="upload-actions">
-          <button id="upload-btn" type="button" class="btn btn-primary" disabled>
-            Validate Workbook
-          </button>
-          <button id="clear-btn" type="button" class="btn btn-ghost" hidden>
-            Clear
-          </button>
-        </div>
-
-        <div id="upload-progress-wrap" class="progress-wrap" hidden>
+        <div class="progress-wrap">
           <div class="progress-label">
-            <span id="upload-progress-text">Uploading…</span>
-            <span id="upload-progress-pct">0%</span>
+            <span id="job-progress-detail">Preparing validation…</span>
+            <span id="job-progress-pct">0%</span>
           </div>
           <div class="progress-track">
-            <div id="upload-progress-bar" class="progress-fill" style="width: 0%"></div>
+            <div id="job-progress-bar" class="progress-fill" style="width: 0%"></div>
           </div>
         </div>
+      </section>
 
-        <p id="upload-error" class="alert alert-error" role="alert" hidden></p>
+      <!-- Recent Jobs -->
+      <section class="card" aria-labelledby="history-heading">
+        <div class="card-header">
+          <h2 id="history-heading">Recent Validation Jobs</h2>
+          <button id="refresh-jobs-btn" type="button" class="btn btn-ghost btn-sm">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Filename</th>
+                <th>Status</th>
+                <th>Outcome</th>
+                <th>Rows</th>
+                <th>Created</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="jobs-tbody">
+              <tr><td colspan="6" class="empty-cell">No validation jobs yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
 
-    <!-- Processing Pipeline Status -->
-    <section id="pipeline-section" class="card" aria-labelledby="pipeline-heading" hidden>
-      <div class="card-header">
+    <!-- ==================== PAGE 2: VALIDATE (TEMPLATE + RAW DISCREPANCIES) ==================== -->
+    <div id="page-validate" class="page-view" hidden>
+      <div class="page-action-bar card">
         <div>
-          <h2 id="pipeline-heading">Processing Status</h2>
-          <p id="job-meta-line" class="subtitle-sm">Job ID: —</p>
+          <h2 id="validate-title">Validation Results</h2>
+          <p id="report-subtitle" class="subtitle-sm">—</p>
         </div>
-        <span id="job-status-badge" class="badge badge-info">Queued</span>
-      </div>
-
-      <ol id="pipeline-steps" class="pipeline">
-        <li data-stage="file_uploaded" class="pipe-step">
-          <span class="pipe-dot"></span>
-          <span>File uploaded</span>
-        </li>
-        <li data-stage="processing_started" class="pipe-step">
-          <span class="pipe-dot"></span>
-          <span>Processing started</span>
-        </li>
-        <li data-stage="workbook_inspection" class="pipe-step">
-          <span class="pipe-dot"></span>
-          <span>Workbook inspection</span>
-        </li>
-        <li data-stage="python_validation" class="pipe-step">
-          <span class="pipe-dot"></span>
-          <span>Python validation</span>
-        </li>
-        <li data-stage="ai_analysis" class="pipe-step">
-          <span class="pipe-dot"></span>
-          <span id="ai-step-label">AI analysis</span>
-        </li>
-        <li data-stage="report_generated" class="pipe-step">
-          <span class="pipe-dot"></span>
-          <span>Report generated</span>
-        </li>
-      </ol>
-
-      <div class="progress-wrap">
-        <div class="progress-label">
-          <span id="job-progress-detail">Preparing validation…</span>
-          <span id="job-progress-pct">0%</span>
-        </div>
-        <div class="progress-track">
-          <div id="job-progress-bar" class="progress-fill" style="width: 0%"></div>
+        <div class="action-bar-buttons">
+          <span id="overall-status-badge" class="badge badge-neutral">—</span>
+          <button id="back-to-upload-btn" type="button" class="btn btn-secondary">← Back to Upload</button>
+          <button id="send-to-ai-btn" type="button" class="btn btn-primary">
+            Send Discrepancies to AI &amp; Draft Email →
+          </button>
         </div>
       </div>
-    </section>
 
-    <!-- Validation Dashboard (hidden until a report loads) -->
-    <div id="report-container" class="main-stack" hidden>
+      <!-- Template Content Section -->
+      <section class="card" aria-labelledby="tpl-detail-heading">
+        <div class="card-header wrap-header">
+          <div>
+            <h2 id="tpl-detail-heading">Reference Template Content</h2>
+            <p id="tpl-detail-desc" class="subtitle-sm">Loaded template schema and validation rules used as source of truth</p>
+          </div>
+          <button id="toggle-rules-btn" type="button" class="btn btn-ghost btn-sm">Hide Rules</button>
+        </div>
+        <div id="tpl-rules-wrap" class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Rule ID</th>
+                <th>Field Name</th>
+                <th>Rule Type</th>
+                <th>Rule Value</th>
+                <th>Severity</th>
+                <th>Error Message</th>
+              </tr>
+            </thead>
+            <tbody id="tpl-rules-tbody">
+              <tr><td colspan="6" class="empty-cell">Loading template rules…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Summary KPIs & Column Diff -->
       <section class="card" aria-labelledby="summary-heading">
         <div class="card-header">
-          <div>
-            <h2 id="summary-heading">Validation Report</h2>
-            <p id="report-subtitle" class="subtitle-sm">—</p>
-          </div>
-          <span id="overall-status-badge" class="badge badge-neutral">—</span>
+          <h2 id="summary-heading">Deterministic Python Summary</h2>
         </div>
 
         <div class="kpi-grid">
@@ -202,10 +288,10 @@
         <p id="metrics-line" class="hint"></p>
       </section>
 
-      <!-- Findings Table -->
+      <!-- Raw Discrepancies Table -->
       <section class="card" aria-labelledby="findings-heading">
         <div class="card-header wrap-header">
-          <h2 id="findings-heading">Deterministic Validation Findings</h2>
+          <h2 id="findings-heading">Raw Discrepancies</h2>
           <div class="filter-bar">
             <button type="button" class="tab-btn active" data-filter="all">All</button>
             <button type="button" class="tab-btn" data-filter="structural">Structural / Schema</button>
@@ -233,19 +319,46 @@
           </table>
         </div>
       </section>
+    </div>
 
-      <!-- AI Suggestions (strictly separated from deterministic findings) -->
+    <!-- ==================== PAGE 3: AI REVIEW & EMAIL DRAFT ==================== -->
+    <div id="page-email-draft" class="page-view" hidden>
+      <div class="page-action-bar card">
+        <div>
+          <h2>AI Discrepancy Review &amp; Correction Email</h2>
+          <p id="email-page-subtitle" class="subtitle-sm">Only discrepancy metadata and aggregated counts are shared with AI</p>
+        </div>
+        <div class="action-bar-buttons">
+          <button id="back-to-validate-btn" type="button" class="btn btn-secondary">← Back to Discrepancies</button>
+          <button id="regen-email-btn" type="button" class="btn btn-primary">Regenerate with AI</button>
+        </div>
+      </div>
+
+      <p id="ai-loading-banner" class="alert alert-info" hidden>
+        Sending discrepancy summary to AI provider and drafting email…
+      </p>
+
+      <!-- What Was Sent to AI -->
+      <section class="card" aria-labelledby="sent-ai-heading">
+        <div class="card-header">
+          <h2 id="sent-ai-heading">Discrepancy Summary Sent to AI</h2>
+          <span class="badge badge-neutral">No Raw Workbook Data Sent</span>
+        </div>
+        <div id="sent-to-ai-summary" class="sent-summary-grid"></div>
+      </section>
+
+      <!-- AI Suggestions -->
       <section class="card card-ai" aria-labelledby="ai-heading">
         <div class="card-header">
           <div>
-            <h2 id="ai-heading">AI Suggestions <span class="badge badge-ai">Advisory Only — Not Auto-Applied</span></h2>
+            <h2 id="ai-heading">AI Interpretation &amp; Suggestions <span class="badge badge-ai">Advisory Only — Not Auto-Applied</span></h2>
             <p id="ai-status-msg" class="subtitle-sm">AI analysis status will appear here.</p>
           </div>
         </div>
         <div id="ai-suggestions-body" class="ai-body"></div>
       </section>
 
-      <!-- Correction Email Draft -->
+      <!-- Email Draft -->
       <section class="card" aria-labelledby="email-heading">
         <div class="card-header wrap-header">
           <div>
@@ -255,7 +368,6 @@
           <div class="email-actions">
             <button id="copy-subject-btn" type="button" class="btn btn-secondary btn-sm">Copy Subject</button>
             <button id="copy-body-btn" type="button" class="btn btn-secondary btn-sm">Copy Body</button>
-            <button id="regen-email-btn" type="button" class="btn btn-ghost btn-sm" hidden>Regenerate Draft</button>
           </div>
         </div>
 
@@ -265,36 +377,11 @@
         </div>
         <div class="email-field">
           <label for="email-body">Email Body</label>
-          <textarea id="email-body" rows="15" readonly></textarea>
+          <textarea id="email-body" rows="16" readonly></textarea>
         </div>
         <p id="email-meta" class="hint"></p>
       </section>
     </div>
-
-    <!-- Recent Jobs -->
-    <section class="card" aria-labelledby="history-heading">
-      <div class="card-header">
-        <h2 id="history-heading">Recent Validation Jobs</h2>
-        <button id="refresh-jobs-btn" type="button" class="btn btn-ghost btn-sm">Refresh</button>
-      </div>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Filename</th>
-              <th>Status</th>
-              <th>Outcome</th>
-              <th>Rows</th>
-              <th>Created</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="jobs-tbody">
-            <tr><td colspan="6" class="empty-cell">No validation jobs yet.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
   </main>
 
   <footer class="footer">

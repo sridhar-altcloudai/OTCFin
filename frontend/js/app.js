@@ -15,11 +15,11 @@
     activeJobId: null,
     pollTimer: null,
     currentReport: null,
+    templateInfo: null,
     activeFilter: "all",
-    aiEnabled: false,
+    currentPage: "upload",
   };
 
-  // DOM refs
   const el = (id) => document.getElementById(id);
   const dropzone = el("dropzone");
   const fileInput = el("file-input");
@@ -70,6 +70,81 @@
     uploadError.hidden = false;
   }
 
+  // -------------------- 3-PAGE NAVIGATION --------------------
+  function navigateTo(page, updateHash = true) {
+    if ((page === "validate" || page === "email-draft") && !state.currentReport) {
+      page = "upload";
+    }
+    state.currentPage = page;
+
+    ["upload", "validate", "email-draft"].forEach((p) => {
+      const view = el(`page-${p}`);
+      const tab = el(`nav-${p}`);
+      if (view) view.hidden = p !== page;
+      if (tab) tab.classList.toggle("active", p === page);
+    });
+
+    if (updateHash) {
+      window.location.hash = page;
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function updateNavAvailability() {
+    const hasReport = Boolean(state.currentReport);
+    el("nav-validate").disabled = !hasReport;
+    el("nav-email-draft").disabled = !hasReport;
+  }
+
+  document.querySelectorAll(".step-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!btn.disabled) {
+        navigateTo(btn.dataset.page);
+      }
+    });
+  });
+
+  window.addEventListener("hashchange", () => {
+    const hash = window.location.hash.replace("#", "");
+    if (["upload", "validate", "email-draft"].includes(hash)) {
+      navigateTo(hash, false);
+    }
+  });
+
+  el("back-to-upload-btn").addEventListener("click", () => navigateTo("upload"));
+  el("back-to-validate-btn").addEventListener("click", () => navigateTo("validate"));
+
+  // Toggle template rules table on Page 2
+  el("toggle-rules-btn").addEventListener("click", () => {
+    const wrap = el("tpl-rules-wrap");
+    wrap.hidden = !wrap.hidden;
+    el("toggle-rules-btn").textContent = wrap.hidden ? "Show Rules" : "Hide Rules";
+  });
+
+  // -------------------- TEMPLATE & SYSTEM STATUS --------------------
+  function renderTemplateRules(tpl) {
+    el("tpl-detail-desc").textContent = `${tpl.name} (v${tpl.version}) · Primary worksheet: ${tpl.primary_worksheet} · ${tpl.description}`;
+    const tbody = el("tpl-rules-tbody");
+    const rules = tpl.rules || [];
+    if (rules.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No rules defined in template.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rules
+      .map(
+        (r) => `
+      <tr>
+        <td class="mono">${escapeHtml(r.rule_id)}</td>
+        <td class="mono">${escapeHtml(r.field_name)}</td>
+        <td>${escapeHtml(r.rule_type)}</td>
+        <td class="mono">${escapeHtml(r.rule_value || "—")}</td>
+        <td>${severityBadge(r.severity)}</td>
+        <td>${escapeHtml(r.error_message)}</td>
+      </tr>`
+      )
+      .join("");
+  }
+
   async function loadSystemStatus() {
     try {
       const [healthResp, tplResp] = await Promise.all([
@@ -88,7 +163,7 @@
 
       if (tplResp.ok) {
         const tpl = await tplResp.json();
-        state.aiEnabled = Boolean(tpl.ai_enabled);
+        state.templateInfo = tpl;
         el("tpl-name").textContent = tpl.name;
         el("tpl-version").textContent = `v${tpl.version}`;
         el("tpl-worksheets").textContent = tpl.expected_worksheets.join(", ");
@@ -96,30 +171,30 @@
         el("tpl-rule-count").textContent = `${tpl.rule_count} rules`;
         el("template-status-badge").textContent = tpl.configured ? "Configured" : "Not Configured";
 
-        const colWrap = el("tpl-columns");
-        colWrap.innerHTML = tpl.expected_columns
+        el("tpl-columns").innerHTML = tpl.expected_columns
           .map((c) => `<span class="chip">${escapeHtml(c)}</span>`)
           .join("");
 
+        renderTemplateRules(tpl);
+
         const aiBadge = el("ai-mode-badge");
         if (tpl.ai_enabled) {
-          aiBadge.textContent = `AI: Enabled (${tpl.ai_provider || "configured"})`;
+          aiBadge.textContent = `AI: ${tpl.ai_provider || "enabled"} (${tpl.ai_model || "model"})`;
           aiBadge.className = "badge badge-ai";
           el("ai-step-label").textContent = "AI analysis";
-          el("regen-email-btn").hidden = false;
         } else {
           aiBadge.textContent = "AI: Disabled (Python only)";
           aiBadge.className = "badge badge-neutral";
           el("ai-step-label").textContent = "AI analysis (skipped)";
-          el("regen-email-btn").hidden = false;
         }
       }
-    } catch (err) {
+    } catch (_) {
       el("health-badge").textContent = "Offline";
       el("health-badge").className = "badge badge-danger";
     }
   }
 
+  // -------------------- PAGE 1: UPLOAD --------------------
   function handleFileSelected(file) {
     setError("");
     if (!file) {
@@ -143,7 +218,6 @@
     clearBtn.hidden = false;
   }
 
-  // Dropzone wiring
   browseBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     fileInput.click();
@@ -188,7 +262,6 @@
     uploadProgressWrap.hidden = true;
   });
 
-  // Upload with XHR for genuine upload progress bar
   uploadBtn.addEventListener("click", () => {
     if (!state.selectedFile) return;
     setError("");
@@ -277,7 +350,6 @@
   function startPollingJob(jobId, filename) {
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.activeJobId = jobId;
-    el("report-container").hidden = true;
     updatePipelineUI({
       job_id: jobId,
       filename: filename || "workbook.xlsx",
@@ -297,7 +369,7 @@
         if (job.status === "completed") {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
-          await fetchAndRenderReport(jobId);
+          await fetchAndRenderReport(jobId, "validate");
           loadJobsHistory();
         } else if (job.status === "failed") {
           clearInterval(state.pollTimer);
@@ -305,16 +377,14 @@
           setError(job.error_message || "Validation job failed.");
           loadJobsHistory();
         }
-      } catch (err) {
-        // retry on next tick
-      }
+      } catch (_) {}
     };
 
     poll();
     state.pollTimer = setInterval(poll, 700);
   }
 
-  async function fetchAndRenderReport(jobId) {
+  async function fetchAndRenderReport(jobId, targetPage = "validate") {
     const resp = await fetch(`/api/v1/jobs/${encodeURIComponent(jobId)}/result`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
@@ -325,8 +395,13 @@
     state.activeJobId = jobId;
     state.currentReport = report;
     renderReport(report);
+    updateNavAvailability();
+    if (targetPage) {
+      navigateTo(targetPage);
+    }
   }
 
+  // -------------------- PAGE 2: VALIDATE (TEMPLATE + RAW DISCREPANCIES) --------------------
   function renderChipList(containerId, items, cssClass, emptyText) {
     const wrap = el(containerId);
     if (!items || items.length === 0) {
@@ -383,11 +458,10 @@
   }
 
   function renderReport(report) {
-    el("report-container").hidden = false;
-
     const s = report.summary;
     const comp = report.column_comparison;
     el("report-subtitle").textContent = `${report.workbook.filename} · ${report.template.name} (v${report.template.version})`;
+    el("email-page-subtitle").textContent = `Workbook: ${report.workbook.filename} · Only discrepancy metadata & aggregated counts are shared with AI`;
 
     const overall = el("overall-status-badge");
     overall.textContent = report.overall_status.replace(/_/g, " ").toUpperCase();
@@ -420,8 +494,46 @@
       : report.workbook.formula_note;
 
     renderFindingsTable();
+    renderAIPage(report);
+  }
 
-    // AI suggestions (separate section)
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.activeFilter = btn.dataset.filter;
+      renderFindingsTable();
+    });
+  });
+
+  // -------------------- PAGE 3: AI REVIEW & EMAIL DRAFT --------------------
+  function renderAIPage(report) {
+    const s = report.summary;
+    const comp = report.column_comparison;
+
+    el("sent-to-ai-summary").innerHTML = `
+      <div class="kpi-card">
+        <span class="kpi-label">Missing Columns</span>
+        <strong class="kpi-value kpi-danger">${formatNumber(s.missing_columns)}</strong>
+        <span class="hint">${escapeHtml(comp.missing_columns.join(", ") || "None")}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Additional Columns</span>
+        <strong class="kpi-value kpi-warn">${formatNumber(s.additional_columns)}</strong>
+        <span class="hint">${escapeHtml(comp.additional_columns.join(", ") || "None")}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Invalid Rows / Errors</span>
+        <strong class="kpi-value kpi-danger">${formatNumber(s.invalid_rows)} / ${formatNumber(s.total_cell_errors)}</strong>
+        <span class="hint">${formatNumber(s.duplicate_records)} duplicates</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Columns With Errors</span>
+        <strong class="kpi-value">${formatNumber(Object.keys(s.errors_by_column || {}).length)}</strong>
+        <span class="hint">${escapeHtml(Object.keys(s.errors_by_column || {}).join(", ") || "None")}</span>
+      </div>
+    `;
+
     const ai = report.ai_analysis || {};
     el("ai-status-msg").textContent = ai.status_message || "AI analysis disabled.";
     const aiBody = el("ai-suggestions-body");
@@ -445,7 +557,7 @@
       });
     } else if (!ai.discrepancy_summary) {
       parts.push(
-        `<p class="hint" style="margin:0">No AI mapping suggestions for this job. Deterministic Python validation counts are complete and authoritative.</p>`
+        `<p class="hint" style="margin:0">No AI mapping suggestions yet. Click "Send Discrepancies to AI & Draft Email" or "Regenerate with AI" to run analysis.</p>`
       );
     }
     if (ai.additional_column_notes && ai.additional_column_notes.length > 0) {
@@ -455,28 +567,56 @@
     }
     aiBody.innerHTML = parts.join("");
 
-    // Email draft
     const draft = report.email_draft;
     if (draft) {
       el("email-subject").value = draft.subject || "";
       el("email-body").value = draft.body || "";
       el("email-meta").textContent = `Generated by: ${draft.generated_by.replace(/_/g, " ")} · ${draft.notes}`;
     }
-
-    el("report-container").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  // Filter tabs
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.activeFilter = btn.dataset.filter;
-      renderFindingsTable();
-    });
-  });
+  async function triggerAIDraft(navigateAfter = false) {
+    if (!state.activeJobId) return;
+    const sendBtn = el("send-to-ai-btn");
+    const regenBtn = el("regen-email-btn");
+    const banner = el("ai-loading-banner");
 
-  // Copy buttons
+    sendBtn.disabled = true;
+    regenBtn.disabled = true;
+    if (navigateAfter) {
+      navigateTo("email-draft");
+    }
+    banner.hidden = false;
+
+    try {
+      const resp = await fetch(`/api/v1/jobs/${encodeURIComponent(state.activeJobId)}/ai-draft`, {
+        method: "POST",
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showToast(err.detail || "AI draft request failed");
+        return;
+      }
+      const updatedReport = await resp.json();
+      state.currentReport = updatedReport;
+      renderAIPage(updatedReport);
+      showToast(
+        updatedReport.ai_analysis?.executed
+          ? "AI analysis and email draft updated"
+          : "Deterministic email draft generated"
+      );
+    } catch (_) {
+      showToast("Network error while contacting AI draft endpoint");
+    } finally {
+      banner.hidden = true;
+      sendBtn.disabled = false;
+      regenBtn.disabled = false;
+    }
+  }
+
+  el("send-to-ai-btn").addEventListener("click", () => triggerAIDraft(true));
+  el("regen-email-btn").addEventListener("click", () => triggerAIDraft(false));
+
   async function copyText(text, label) {
     try {
       await navigator.clipboard.writeText(text);
@@ -489,30 +629,7 @@
   el("copy-subject-btn").addEventListener("click", () => copyText(el("email-subject").value, "Subject"));
   el("copy-body-btn").addEventListener("click", () => copyText(el("email-body").value, "Email body"));
 
-  el("regen-email-btn").addEventListener("click", async () => {
-    if (!state.activeJobId) return;
-    const btn = el("regen-email-btn");
-    btn.disabled = true;
-    try {
-      const resp = await fetch(`/api/v1/jobs/${encodeURIComponent(state.activeJobId)}/regenerate-email`, {
-        method: "POST",
-      });
-      if (!resp.ok) {
-        const err = await resp.json().catch(() => ({}));
-        showToast(err.detail || "Could not regenerate draft");
-        return;
-      }
-      const draft = await resp.json();
-      el("email-subject").value = draft.subject;
-      el("email-body").value = draft.body;
-      el("email-meta").textContent = `Generated by: ${draft.generated_by.replace(/_/g, " ")} · ${draft.notes}`;
-      showToast("Email draft regenerated");
-    } finally {
-      btn.disabled = false;
-    }
-  });
-
-  // Recent jobs history
+  // -------------------- RECENT JOBS --------------------
   async function loadJobsHistory() {
     try {
       const resp = await fetch("/api/v1/jobs?limit=15");
@@ -529,7 +646,7 @@
           const created = new Date(j.created_at).toLocaleString();
           const btnHtml =
             j.status === "completed"
-              ? `<button type="button" class="btn btn-secondary btn-sm view-job-btn" data-job="${escapeHtml(j.job_id)}">View Report</button>`
+              ? `<button type="button" class="btn btn-secondary btn-sm view-job-btn" data-job="${escapeHtml(j.job_id)}">Inspect Discrepancies</button>`
               : "—";
           return `
           <tr>
@@ -545,8 +662,7 @@
 
       tbody.querySelectorAll(".view-job-btn").forEach((b) => {
         b.addEventListener("click", () => {
-          el("pipeline-section").hidden = true;
-          fetchAndRenderReport(b.dataset.job);
+          fetchAndRenderReport(b.dataset.job, "validate");
         });
       });
     } catch (_) {}
@@ -557,4 +673,5 @@
   // Boot
   loadSystemStatus();
   loadJobsHistory();
+  updateNavAvailability();
 })();

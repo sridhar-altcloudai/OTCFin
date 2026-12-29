@@ -34,6 +34,7 @@ def test_health_and_template_endpoints(isolated_settings):
         tpl = t.json()
         assert tpl["name"] == "OTCFin Invoice Reference"
         assert len(tpl["expected_columns"]) == 6
+        assert len(tpl["rules"]) >= 14
 
 
 def test_reject_non_xlsx_and_corrupted_file(isolated_settings):
@@ -94,6 +95,10 @@ def test_full_upload_to_report_and_email_regen(isolated_settings, test_workbooks
         regen = client.post(f"/api/v1/jobs/{job_id}/regenerate-email")
         assert regen.status_code == 200
         assert "Action Required" in regen.json()["subject"]
+
+        ai_draft = client.post(f"/api/v1/jobs/{job_id}/ai-draft")
+        assert ai_draft.status_code == 200
+        assert ai_draft.json()["email_draft"]["subject"] == regen.json()["subject"]
 
 
 def test_invalid_job_id_rejected(isolated_settings):

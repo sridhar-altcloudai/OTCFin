@@ -17,11 +17,6 @@ services:
       - UPLOAD_DIR=uploads
       - REPORTS_DIR=reports
       - DATABASE_PATH=data/triage.db
-      - AI_ENABLED=${AI_ENABLED:-false}
-      - AI_PROVIDER=${AI_PROVIDER:-}
-      - AI_API_KEY=${AI_API_KEY:-}
-      - AI_MODEL=${AI_MODEL:-}
-      - AI_BASE_URL=${AI_BASE_URL:-}
     volumes:
       - ./uploads:/app/uploads
       - ./reports:/app/reports

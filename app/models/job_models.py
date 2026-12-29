@@ -31,6 +31,18 @@ class ProcessingStage(str, Enum):
     FAILED = "failed"
 
 
+class TemplateRuleSummary(BaseModel):
+    """Lightweight read-only view of a reference validation rule for Page 2."""
+
+    rule_id: str
+    field_name: str
+    rule_type: str
+    rule_value: Optional[str] = None
+    severity: str
+    error_message: str
+    description: Optional[str] = None
+
+
 class TemplateInfoResponse(BaseModel):
     """Read-only summary of the centrally configured reference template."""
 
@@ -43,6 +55,8 @@ class TemplateInfoResponse(BaseModel):
     column_order_matters: bool
     allow_additional_columns: bool
     rule_count: int
+    sample_record_count: int = 0
+    rules: list[TemplateRuleSummary] = Field(default_factory=list)
     configured: bool = True
     ai_enabled: bool = False
     ai_provider: Optional[str] = None

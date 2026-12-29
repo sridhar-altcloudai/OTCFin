@@ -162,28 +162,35 @@ class OpenAICompatibleProvider(AIProvider):
         self.endpoint = f"{base}/chat/completions"
 
     def analyze(self, context: dict[str, Any]) -> AIAnalysisPayload:
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model_name,
             "temperature": 0.1,
-            "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": _SYSTEM_PROMPT},
                 {
                     "role": "user",
                     "content": (
-                        "Analyze the following Python validation metadata and return structured JSON:\n"
+                        "Analyze the following Python validation metadata and return ONLY valid JSON:\n"
                         + json.dumps(context, indent=2)
                     ),
                 },
             ],
         }
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.api_key}",
+        }
+        if self.provider_name == "openrouter":
+            payload["reasoning"] = {"enabled": True}
+            headers["HTTP-Referer"] = "http://localhost"
+            headers["X-Title"] = "OTCFin Data Quality Triage"
+        else:
+            payload["response_format"] = {"type": "json_object"}
+
         req = urllib.request.Request(
             self.endpoint,
             data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}",
-            },
+            headers=headers,
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
@@ -257,6 +264,14 @@ def create_ai_provider(settings: Settings) -> Optional[AIProvider]:
         logger.info("AI_ENABLED=true but provider/api_key/model incomplete; running without AI.")
         return None
 
+    if provider == "openrouter":
+        return OpenAICompatibleProvider(
+            api_key=api_key,
+            model=model,
+            base_url=settings.ai_base_url or "https://openrouter.ai/api/v1",
+            timeout_seconds=settings.ai_timeout_seconds,
+            provider_name="openrouter",
+        )
     if provider in {"openai", "openai_compatible", "azure_openai", "gemini", "ollama", "vllm"}:
         return OpenAICompatibleProvider(
             api_key=api_key,

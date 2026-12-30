@@ -44,8 +44,9 @@ class TemplateRuleSummary(BaseModel):
 
 
 class TemplateInfoResponse(BaseModel):
-    """Read-only summary of the centrally configured reference template."""
+    """Read-only summary of a configured reference template."""
 
+    template_id: str = "invoice"
     name: str
     version: str
     description: str
@@ -63,11 +64,22 @@ class TemplateInfoResponse(BaseModel):
     ai_model: Optional[str] = None
 
 
+class TemplateListResponse(BaseModel):
+    """List of all available reference templates."""
+
+    templates: list[TemplateInfoResponse]
+    default_template_id: str
+    ai_enabled: bool = False
+    ai_provider: Optional[str] = None
+    ai_model: Optional[str] = None
+
+
 class UploadResponse(BaseModel):
     """Response returned immediately after accepting an Excel upload."""
 
     job_id: str
     filename: str
+    template_id: str = "invoice"
     status: JobStatus
     stage: ProcessingStage
     file_size_bytes: int
@@ -80,6 +92,7 @@ class JobResponse(BaseModel):
 
     job_id: str
     filename: str
+    template_id: str = "invoice"
     status: JobStatus
     stage: ProcessingStage
     progress_percent: int = Field(default=0, ge=0, le=100)

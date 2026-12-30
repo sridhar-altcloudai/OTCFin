@@ -156,14 +156,19 @@ def load_reference_template(template_path: Path) -> ReferenceTemplate:
             if description and field_name not in column_descriptions:
                 column_descriptions[field_name] = description
 
+        template_id = normalize_header_whitespace(
+            metadata.get("template_id") or template_path.stem
+        ).lower().replace(" ", "_")
+
         return ReferenceTemplate(
+            template_id=template_id,
             name=normalize_header_whitespace(
                 metadata.get("template_name") or "OTCFin Invoice Reference"
             ),
             version=normalize_header_whitespace(metadata.get("template_version") or "1.0"),
             description=normalize_header_whitespace(
                 metadata.get("description")
-                or "Sample OTCFin customer invoice reference workbook."
+                or "Sample OTCFin reference workbook."
             ),
             primary_worksheet=primary_worksheet,
             expected_worksheets=expected_worksheets,
@@ -178,3 +183,42 @@ def load_reference_template(template_path: Path) -> ReferenceTemplate:
         )
     finally:
         wb.close()
+
+
+def load_template_registry(
+    reference_dir: Path,
+    default_template_path: Path | None = None,
+) -> tuple[dict[str, ReferenceTemplate], str]:
+    """Load all .xlsx reference templates from a directory into a keyed registry.
+
+    Returns (registry, default_template_id).
+    """
+    registry: dict[str, ReferenceTemplate] = {}
+    default_id = ""
+
+    if default_template_path is not None and default_template_path.exists():
+        default_tpl = load_reference_template(default_template_path)
+        registry[default_tpl.template_id] = default_tpl
+        default_id = default_tpl.template_id
+
+    if reference_dir.exists():
+        for xlsx_path in sorted(reference_dir.glob("*.xlsx")):
+            if xlsx_path.name.startswith("~$"):
+                continue
+            if default_template_path is not None and xlsx_path.resolve() == default_template_path.resolve():
+                continue
+            try:
+                tpl = load_reference_template(xlsx_path)
+                registry[tpl.template_id] = tpl
+                if not default_id:
+                    default_id = tpl.template_id
+            except ReferenceTemplateError:
+                continue
+
+    if not registry:
+        raise ReferenceTemplateError(
+            f"No valid reference templates found in: {reference_dir}. "
+            "Run scripts/generate_reference_template.py to generate them."
+        )
+
+    return registry, default_id

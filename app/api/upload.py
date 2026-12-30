@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile, status
 
 from app.models.job_models import JobStatus, ProcessingStage, UploadResponse
 from app.services.validation_engine import process_job_in_background
@@ -22,12 +22,25 @@ def upload_workbook(
     request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    template_id: str | None = Form(default=None),
 ) -> UploadResponse:
-    """Accept an .xlsx client workbook, validate format safely, and queue analysis."""
+    """Accept an .xlsx client workbook, validate against chosen template, and queue analysis."""
     settings = request.app.state.settings
     storage = request.app.state.storage
     db = request.app.state.db
-    template = request.app.state.template
+    registry = getattr(request.app.state, "template_registry", {})
+    default_template = request.app.state.template
+
+    if template_id and template_id.strip():
+        template = registry.get(template_id.strip())
+        if template is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unknown template_id '{template_id}'. Available: {sorted(registry.keys())}",
+            )
+    else:
+        template = default_template
+
     if template is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -70,6 +83,7 @@ def upload_workbook(
         filename=display_filename,
         storage_path=str(saved_path),
         file_size_bytes=file_size,
+        template_id=template.template_id,
         status=JobStatus.QUEUED,
         stage=ProcessingStage.FILE_UPLOADED,
     )
@@ -89,6 +103,7 @@ def upload_workbook(
     return UploadResponse(
         job_id=job.job_id,
         filename=job.filename,
+        template_id=job.template_id,
         status=job.status,
         stage=job.stage,
         file_size_bytes=job.file_size_bytes,

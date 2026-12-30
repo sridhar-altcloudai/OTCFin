@@ -13,7 +13,10 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api import jobs, templates, upload, validation
 from app.config import PROJECT_ROOT, Settings, get_settings
-from app.services.reference_loader import ReferenceTemplateError, load_reference_template
+from app.services.reference_loader import (
+    ReferenceTemplateError,
+    load_template_registry,
+)
 from app.storage.database import JobDatabase
 from app.storage.file_storage import FileStorage
 
@@ -42,19 +45,27 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app.state.storage.cleanup_expired_files()
 
         try:
-            app.state.template = load_reference_template(settings.resolved_template_path)
+            ref_path = settings.resolved_template_path
+            registry, default_id = load_template_registry(
+                reference_dir=ref_path.parent,
+                default_template_path=ref_path,
+            )
+            app.state.template_registry = registry
+            app.state.default_template_id = default_id
+            app.state.template = registry[default_id]
             app.state.template_error = None
             logger.info(
-                "Loaded reference template '%s' v%s (%d columns, %d rules).",
-                app.state.template.name,
-                app.state.template.version,
-                len(app.state.template.expected_columns),
-                len(app.state.template.rules),
+                "Loaded %d reference template(s): %s (default: %s).",
+                len(registry),
+                sorted(registry.keys()),
+                default_id,
             )
         except ReferenceTemplateError as exc:
+            app.state.template_registry = {}
+            app.state.default_template_id = ""
             app.state.template = None
             app.state.template_error = str(exc)
-            logger.error("Failed to load reference template: %s", exc)
+            logger.error("Failed to load reference templates: %s", exc)
 
         yield
 
@@ -91,17 +102,26 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(jobs.router)
     app.include_router(validation.router)
 
-    # Mount static frontend assets served directly by FastAPI
-    frontend_dir: Path = PROJECT_ROOT / "frontend"
-    if (frontend_dir / "css").exists():
-        app.mount("/css", StaticFiles(directory=str(frontend_dir / "css")), name="css")
-    if (frontend_dir / "js").exists():
-        app.mount("/js", StaticFiles(directory=str(frontend_dir / "js")), name="js")
+    # Mount frontend assets — prefer built React (Vite) app when present, fallback to legacy static frontend
+    react_dist: Path = PROJECT_ROOT / "frontend-react" / "dist"
+    legacy_dir: Path = PROJECT_ROOT / "frontend"
 
-    @app.get("/", include_in_schema=False)
-    def serve_index() -> FileResponse:
-        index_path = frontend_dir / "index.html"
-        return FileResponse(str(index_path))
+    if (react_dist / "index.html").exists():
+        if (react_dist / "assets").exists():
+            app.mount("/assets", StaticFiles(directory=str(react_dist / "assets")), name="assets")
+
+        @app.get("/", include_in_schema=False)
+        def serve_react_index() -> FileResponse:
+            return FileResponse(str(react_dist / "index.html"))
+    else:
+        if (legacy_dir / "css").exists():
+            app.mount("/css", StaticFiles(directory=str(legacy_dir / "css")), name="css")
+        if (legacy_dir / "js").exists():
+            app.mount("/js", StaticFiles(directory=str(legacy_dir / "js")), name="js")
+
+        @app.get("/", include_in_schema=False)
+        def serve_legacy_index() -> FileResponse:
+            return FileResponse(str(legacy_dir / "index.html"))
 
     return app
 

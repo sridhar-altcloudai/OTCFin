@@ -52,10 +52,17 @@ class JobDatabase:
                         completed_at TEXT,
                         error_message TEXT,
                         processing_time_seconds REAL,
-                        overall_status TEXT
+                        overall_status TEXT,
+                        template_id TEXT NOT NULL DEFAULT 'invoice'
                     )
                     """
                 )
+                # Safe additive migration for pre-existing SQLite databases
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+                if "template_id" not in cols:
+                    conn.execute(
+                        "ALTER TABLE jobs ADD COLUMN template_id TEXT NOT NULL DEFAULT 'invoice'"
+                    )
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC)"
                 )
@@ -69,6 +76,7 @@ class JobDatabase:
         filename: str,
         storage_path: str,
         file_size_bytes: int,
+        template_id: str = "invoice",
         status: JobStatus = JobStatus.UPLOADED,
         stage: ProcessingStage = ProcessingStage.FILE_UPLOADED,
     ) -> JobResponse:
@@ -79,14 +87,15 @@ class JobDatabase:
                 conn.execute(
                     """
                     INSERT INTO jobs (
-                        job_id, filename, storage_path, status, stage,
+                        job_id, filename, storage_path, template_id, status, stage,
                         progress_percent, rows_processed, file_size_bytes, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         job_id,
                         filename,
                         storage_path,
+                        template_id,
                         status.value,
                         stage.value,
                         5,
@@ -168,6 +177,7 @@ class JobDatabase:
         return JobResponse(
             job_id=row["job_id"],
             filename=row["filename"],
+            template_id=row["template_id"] if "template_id" in row.keys() else "invoice",
             status=JobStatus(row["status"]),
             stage=ProcessingStage(row["stage"]),
             progress_percent=row["progress_percent"],

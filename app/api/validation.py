@@ -44,10 +44,12 @@ def run_ai_and_draft_email(job_id: str, request: Request) -> ValidationReport:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found.")
 
     report = ValidationReport.model_validate_json(raw_report)
+    registry = getattr(request.app.state, "template_registry", {})
+    active_template = registry.get(report.template.template_id, template)
 
     ai_service = AIAnalyzerService(create_ai_provider(settings))
     ai_result = ai_service.analyze_discrepancies(
-        template=template,
+        template=active_template,
         column_comparison=report.column_comparison,
         summary=report.summary,
         masked_samples_by_additional_col={},
@@ -89,12 +91,14 @@ def regenerate_email_draft(job_id: str, request: Request) -> EmailDraft:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found.")
 
     report = ValidationReport.model_validate_json(raw_report)
+    registry = getattr(request.app.state, "template_registry", {})
+    active_template = registry.get(report.template.template_id, template)
 
     # Refresh AI advisory notes only if AI is configured; otherwise regenerate deterministically
     if settings.ai_configured:
         ai_service = AIAnalyzerService(create_ai_provider(settings))
         ai_result = ai_service.analyze_discrepancies(
-            template=template,
+            template=active_template,
             column_comparison=report.column_comparison,
             summary=report.summary,
             masked_samples_by_additional_col={},

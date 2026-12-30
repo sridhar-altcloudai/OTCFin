@@ -53,6 +53,7 @@ class ValidationRule(BaseModel):
 class ReferenceTemplate(BaseModel):
     """Loaded representation of the configured reference Excel workbook."""
 
+    template_id: str = "invoice"
     name: str
     version: str
     description: str
@@ -159,6 +160,7 @@ class EmailDraft(BaseModel):
 class TemplateSummary(BaseModel):
     """Compact template info embedded in validation report."""
 
+    template_id: str = "invoice"
     name: str
     version: str
     primary_worksheet: str

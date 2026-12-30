@@ -112,6 +112,7 @@ def build_validation_report(
     )
 
     template_summary = TemplateSummary(
+        template_id=template.template_id,
         name=template.name,
         version=template.version,
         primary_worksheet=template.primary_worksheet,

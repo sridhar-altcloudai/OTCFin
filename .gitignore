@@ -32,3 +32,7 @@ templates/test_workbooks/*.xlsx
 Thumbs.db
 .vscode/
 .idea/
+
+# React frontend build
+frontend-react/node_modules/
+frontend-react/dist/

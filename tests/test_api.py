@@ -36,6 +36,12 @@ def test_health_and_template_endpoints(isolated_settings):
         assert len(tpl["expected_columns"]) == 6
         assert len(tpl["rules"]) >= 14
 
+        ts = client.get("/api/v1/templates")
+        assert ts.status_code == 200
+        tpl_list = ts.json()
+        assert tpl_list["default_template_id"] == "invoice"
+        assert len(tpl_list["templates"]) >= 1
+
 
 def test_reject_non_xlsx_and_corrupted_file(isolated_settings):
     app = create_app(isolated_settings)

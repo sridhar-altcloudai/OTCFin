@@ -1,3 +1,13 @@
+# Stage 1: Build React (Vite + TypeScript) frontend
+FROM node:20-slim AS frontend-builder
+
+WORKDIR /frontend
+COPY frontend-react/package.json ./
+RUN npm install --no-audit --no-fund
+COPY frontend-react/ ./
+RUN npm run build
+
+# Stage 2: Python 3.12 FastAPI + python-calamine runtime
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -11,10 +21,11 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY app ./app
 COPY frontend ./frontend
+COPY --from=frontend-builder /frontend/dist ./frontend-react/dist
 COPY scripts ./scripts
 COPY tests ./tests
 
-# Generate default reference workbook and runtime directories
+# Generate all 3 default reference templates and runtime directories
 RUN mkdir -p uploads reports data templates/reference && \
     python scripts/generate_reference_template.py
 
